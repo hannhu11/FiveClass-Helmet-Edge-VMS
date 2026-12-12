@@ -63,7 +63,7 @@ The primary contributions of this paper are summarized in four areas. First, we 
 \subsection{Deduplicated GDUT-HWD Corpus and Color-Preserving Augmentation}
 The GDUT-HWD dataset~\cite{wu2019hardhats} provides 3,174 construction-site images labeled in Pascal VOC XML format with 1-based pixel coordinates across five mutually exclusive head categories: \texttt{blue} (0), \texttt{white} (1), \texttt{yellow} (2), \texttt{red} (3), and \texttt{none} (4, bare head). Converting XML boxes to YOLO format subtracts one pixel from 1-based origins, normalizes by image width and height, and clips every coordinate strictly to $[0, 1]$.
 
-To eliminate train-test data leakage, we decode every image into raw RGB byte arrays and compute exact SHA-256 pixel digests across the official \texttt{trainval} and \texttt{test} directories. Six \texttt{trainval} images (\texttt{00286}, \texttt{00641}, \texttt{00676}, \texttt{00801}, \texttt{03087}, and \texttt{03365.jpg}) match six official test images (\texttt{02142}, \texttt{00615}, \texttt{00239}, \texttt{01007}, \texttt{01726}, and \texttt{02224.jpg}) identically at the pixel level. Purging these six entries solely from \texttt{trainval} produces 3,168 clean images while leaving all 1,587 official test images (9,574 annotations) completely untouched for fair external comparison. Stratified 80/20 splitting of the remaining 1,581 \texttt{trainval} images under fixed seed 3407 yields 1,265 training images and 316 clean validation images, totaling 18,849 ground-truth bounding boxes across all three partitions (Table~\ref{tab:dataset_splits} and Fig.~\ref{fig:gdut_dist}).
+To eliminate train-test data leakage, we decode every image into raw RGB byte arrays and compute exact SHA-256 pixel digests across the official \texttt{trainval} and \texttt{test} directories. Six \texttt{trainval} images (\texttt{00286}, \texttt{00641}, \texttt{00676}, \texttt{00801}, \texttt{03087}, and \texttt{03365.jpg}) match six official test images (\texttt{02142}, \texttt{00615}, \texttt{00239}, \texttt{01007}, \texttt{01726}, and \texttt{02224.jpg}) identically at the pixel level. Purging these six entries solely from \texttt{trainval} produces 3,168 clean images while leaving all 1,587 official test images (9,574 annotations) completely untouched for fair external comparison. Duplicate-cluster-aware 80/20 splitting of the remaining 1,581 \texttt{trainval} images under fixed seed 3407 yields 1,265 training images and 316 clean validation images, totaling 18,849 ground-truth bounding boxes across all three partitions (Table~\ref{tab:dataset_splits} and Fig.~\ref{fig:gdut_dist}).
 
 \begin{table}[htbp]
 \caption{Deduplicated GDUT-HWD Five-Class Partition and Bounding-Box Distribution}
@@ -80,7 +80,7 @@ Official Test (Untouched) & 1,587 & 1,361 & 1,968 & 1,962 & 2,083 & 2,200 & 9,57
 \midrule
 \textbf{Clean Corpus Total} & \textbf{3,168} & \textbf{2,597} & \textbf{3,779} & \textbf{3,875} & \textbf{4,227} & \textbf{4,371} & \textbf{18,849} \\
 \midrule
-Stage 2 Train (+ HardAug) & 2,530 & 1,945 & 2,908 & 2,920 & 3,712 & 3,519 & 15,004 \\
+Stage 2 Train (+ HardAug) & 2,530 & 1,944 & 2,907 & 2,918 & 3,714 & 3,521 & 15,004 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -92,7 +92,7 @@ Stage 2 Train (+ HardAug) & 2,530 & 1,945 & 2,908 & 2,920 & 3,712 & 3,519 & 15,0
 \label{fig:gdut_dist}
 \end{figure}
 
-For Stage 2 fine-tuning, an offline color-preserving augmentation set (HardAug) is generated via Albumentations~\cite{buslaev2020albumentations}. Each training image yields one deterministic geometric and illumination-hardened copy (seeded by $3407 + \mathrm{index}$) applying horizontal flips, bounded scale-translate transforms, mild luminance contrast jitter, Gaussian blur, and coarse dropout while discarding occluded targets below \texttt{min\_visibility = 0.20}. Online training locks \texttt{hsv\_h = 0.0} and \texttt{hsv\_s = 0.0} while permitting value scaling (\texttt{hsv\_v = 0.4}), preserving color class fidelity and expanding the Stage 2 training set from 1,265 images (7,537 boxes) to 2,530 images (15,004 boxes).
+For Stage 2 fine-tuning, an offline color-preserving augmentation set (HardAug) is generated via Albumentations~\cite{buslaev2020albumentations}. Each training image yields one deterministic hard-case copy (seeded by $3407 + \mathrm{index}$) applying \texttt{LongestMaxSize} and \texttt{PadIfNeeded} ($640\times 640$, constant fill 114), \texttt{RandomShadow} ($p=0.35$), brightness-contrast jitter (\texttt{Random\-Brightness\-Contrast}, $\pm 0.25$, $p=0.45$), \texttt{MotionBlur} (\texttt{blur\_limit = 5}, $p=0.12$), \texttt{GaussNoise} (std 0.02--0.08, $p=0.18$), and \texttt{CoarseDropout} (1--8 holes, $p=0.35$) while discarding occluded targets below \texttt{min\_visibility = 0.20}. Standard geometric perturbations (\texttt{mosaic}, \texttt{fliplr}, \texttt{translate}, \texttt{scale}) execute online inside Ultralytics with chromatic jitter strictly disabled (\texttt{hsv\_h = 0.0}, \texttt{hsv\_s = 0.0}, \texttt{hsv\_v = 0.4}), preserving color class fidelity and expanding the Stage 2 training set from 1,265 images (7,537 boxes) to 2,530 images (15,004 boxes).
 
 \subsection{Architectural Formulation, Initialization Mechanics, and Baseline Protocols}
 Single-stage anchor-free YOLO detectors~\cite{jocher2023yolov8,ultralytics2024yolo11} combine a multi-scale backbone with a Feature Pyramid and Path Aggregation neck (FPN/PAN)~\cite{lin2017feature,liu2018path}, Task-Aligned Label Assignment~\cite{feng2021tood}, and Distribution Focal Loss (DFL)~\cite{li2020generalized} across three spatial strides ($P_3$: $80\times 80$, $P_4$: $40\times 40$, $P_5$: $20\times 20$ for $640\times 640$ inputs). Our unified five-class detector (A6, shown for YOLO11s in Fig.~\ref{fig:arch_a6}) evaluates four targeted operators individually and jointly across both YOLO11s and YOLOv8s.
@@ -124,9 +124,9 @@ During deployment export (\texttt{switch\_to\_deploy()}), both BatchNorm layers 
 \widehat{\mathbf{b}} = \left(\beta_3 - \frac{\gamma_3 \mu_3}{\sqrt{\sigma_3^2+\epsilon}}\right) + \left(\beta_1 - \frac{\gamma_1 \mu_1}{\sqrt{\sigma_1^2+\epsilon}}\right),
 \label{eq:repconv_fuse}
 \end{equation}
-where $\odot$ represents output-channel broadcast scaling. For a bias-free stride-2 block, collapsing the $1\times 1$ kernel ($C_{\mathrm{out}}C_{\mathrm{in}}$) and replacing four affine BN vectors ($4C_{\mathrm{out}}$) with a single fused bias ($C_{\mathrm{out}}$) removes exactly $\Delta P = C_{\mathrm{out}}(C_{\mathrm{in}} + 3)$ trainable parameters. Summing across the six stride-2 RepConv blocks in A6 on YOLO11s, namely L1 ($32\to 64$), L3 ($64\to 128$), L5 ($128\to 256$), L7 ($256\to 512$), L17 ($128\to 128$), and L20 ($256\to 256$), gives:
+where $\odot$ represents output-channel broadcast scaling. For a bias-free stride-2 block, collapsing the $1\times 1$ kernel ($C_{\mathrm{out}}C_{\mathrm{in}}$) and replacing four affine BN vectors ($4C_{\mathrm{out}}$) with a single fused bias ($C_{\mathrm{out}}$) removes exactly $\Delta P = C_{\mathrm{out}}(C_{\mathrm{in}} + 3)$ trainable parameters. Summing across the six stride-2 RepConv blocks in A6 on YOLO11s, namely L1 ($32\to 64$), L3 ($128\to 128$), L5 ($256\to 256$), L7 ($256\to 512$), L17 ($128\to 128$), and L20 ($256\to 256$), gives:
 \begin{equation}
-\Delta P_{\mathrm{RepConv}} = 64(35) + 128(67) + 256(131) + 512(259) + 128(131) + 256(259) = 300{,}992,
+\Delta P_{\mathrm{RepConv}} = 64(35) + 128(131) + 256(259) + 512(259) + 128(131) + 256(259) = 300{,}992,
 \label{eq:repconv_params}
 \end{equation}
 dropping parameters from 9,788,575 to 9,487,583 with identical inference topology. Standard Conv-BN folding (\texttt{model.fuse()}) eliminates an additional 10,800 BN parameters across remaining layers, leaving 9,476,783 deployed parameters. In configuration A3 (without CoordConv), layer L0 also adopts RepConv, yielding seven stride-2 blocks on both YOLO11s and YOLOv8s.
@@ -153,27 +153,27 @@ For $\gamma = 0.5$, this derivative turns positive whenever $u < (1 + R_{\mathrm
 Every Stage 2 run (A1--A6) initializes from the identical Stage 1 pretrained checkpoints on deduplicated GDUT-HWD (100 epochs, \texttt{AdamW}, \texttt{lr0 = 3e-4}, \texttt{batch = 16}, \texttt{seed = 3407}). To avoid random initialization drift at epoch zero, our transfer routine copies the 3 RGB filter planes of L0 into CoordConv while zeroing the 2 coordinate planes; loads each stride-2 Conv-BN into the $3\times 3$ branch of RepConv while zeroing $\gamma_1$ and $\beta_1$ of the $1\times 1$ branch (yielding zero residual output at step 0, non-zero $\partial \mathcal{L}/\partial \gamma_1, \partial \mathcal{L}/\partial \beta_1$ at step 1, and full $\mathbf{W}_1$ updates from step 2 onward); and zeros the output projection BN of BiFormerBlockLite so the residual block begins as an exact identity map. On YOLOv8s, appending BiFormerBlockLite after SPPF without removing pretrained layers preserves epoch-zero validation exactly (91.88\% mAP@50, 60.55\% mAP@50-95). On YOLO11s, replacing the pretrained C2PSA attention block at L10 with a zero-initialized BiFormerBlockLite discards learned spatial attention weights, producing an immediate $-5.49$ percentage-point (pp) epoch-zero drop (91.83\% to 86.34\% mAP@50) that Stage 2 fine-tuning must recover.
 
 \subsubsection{Reproduced Literature Baselines (B1 and B2)}
-To benchmark fairly on the exact same deduplicated GDUT-HWD partition and Stage 1 warm-start protocol, we faithfully reproduced two recent safety-helmet architectures (Fig.~\ref{fig:baselines_b1b2}). Baseline B1 (YOLO11n-DCRCF~\cite{zhao2025yolodcrcf}) modifies YOLO11n with Modulated Deformable Convolutions v2 (DCNv2)~\cite{zhu2019deformable}, a Re-parameterized Attention Unit (RAU), and Selective Boundary Aggregation (SBA); compressing the neck from 24 to 20 layers restricts direct Stage 1 weight transfer to only 26.22\% of tensors. Baseline B2 (YOLOv8s-DWR-ASPP-NWD~\cite{song2024improved}) augments YOLOv8s with Dilation-Wise Residual (DWR, dilation rates 1, 3, 5) blocks, Atrous Spatial Pyramid Pooling (ASPP, rates 6, 12, 18 plus global pooling), and Normalized Gaussian Wasserstein Distance (NWD, $C = 12.8$~px)~\cite{wang2021nwd}, expanding fused deployment parameters to 16,275,615.
+To benchmark fairly on the exact same deduplicated GDUT-HWD partition and Stage 1 warm-start protocol, we faithfully reproduced two recent safety-helmet architectures (Fig.~\ref{fig:baselines_b1b2}). Baseline B1 (YOLO11n-DCRCF~\cite{zhao2025yolodcrcf}) modifies YOLO11n with Modulated Deformable Convolutions v2 (DCNv2)~\cite{zhu2019deformable}, a Recalibration Attention Unit (RAU), and Selective Boundary Aggregation (SBA); compressing the neck from 24 to 20 layers restricts direct Stage 1 weight transfer to only 26.22\% of parameters (1,783,391 of 6,802,005). Baseline B2 (YOLOv8s-DWR-ASPP-NWD~\cite{song2024improved}) augments YOLOv8s with Dilation-Wise Residual (DWR, dilation rates 1, 3, 5) blocks, Atrous Spatial Pyramid Pooling (ASPP, rates 6, 12, 18 plus global pooling), and Normalized Gaussian Wasserstein Distance (NWD, $C = 12.8$~px)~\cite{wang2021nwd}, expanding fused deployment parameters to 16,275,615 (65.17\% parameter transfer).
 
 \begin{figure}[htbp]
 \centering
-\begin{subfigure}[b]{0.48\textwidth}
+\begin{subfigure}[b]{0.46\textwidth}
 \centering
 \includegraphics[width=\textwidth,height=4.7cm,keepaspectratio]{figures/fig_baseline_b1_yolo11n_dcrcf.jpg}
-\caption{Baseline B1: YOLO11n-DCRCF~\cite{zhao2025yolodcrcf}}
+\caption{B1: YOLO11n-DCRCF~\cite{zhao2025yolodcrcf}}
 \end{subfigure}
 \hfill
-\begin{subfigure}[b]{0.48\textwidth}
+\begin{subfigure}[b]{0.46\textwidth}
 \centering
 \includegraphics[width=\textwidth,height=4.7cm,keepaspectratio]{figures/fig_baseline_b2_yolov8s_dwr_aspp_nwd.png}
-\caption{Baseline B2: YOLOv8s-DWR-ASPP-NWD~\cite{song2024improved}}
+\caption{B2: YOLOv8s-DWR-ASPP-NWD~\cite{song2024improved}}
 \end{subfigure}
 \caption{Block diagrams of the two reproduced safety-helmet baselines evaluated under the identical deduplicated GDUT-HWD Stage 1 warm-start protocol.}
 \label{fig:baselines_b1b2}
 \end{figure}
 
 \subsection{AEGIS-CCTV Edge VMS and Non-Biometric Upper-Torso Re-Identification}
-To deploy the fused A6 model in an operational surveillance environment, we engineered AEGIS-CCTV Edge VMS as a modular six-container microservice stack (Fig.~\ref{fig:ui_overview}). An Nginx 1.27 reverse proxy terminates HTTP, MJPEG streams, and binary WebSocket (\texttt{/ws/webcam}) connections on port 8080. A slim no-PyTorch FastAPI API Gateway serves operator REST endpoints, role hierarchies, CSV exports, and persistence while isolating GPU worker faults via a three-state Circuit Breaker (\texttt{CLOSED}, \texttt{OPEN}, \texttt{HALF\_OPEN}) with a single-probe lock that prevents thundering-herd retries. The dedicated GPU Inference container (PyTorch 2.0, CUDA 11.8) runs fused Rep-YOLO11s A6, tracking, non-biometric re-identification, compliance state machines, and asynchronous JPEG encoding on isolated worker threads. Operational records persist in PostgreSQL 16 across four SQLAlchemy ORM tables (\texttt{incidents}, \texttt{operator\_feedback}, \texttt{role\_policies}, and \texttt{personnel\_sessions}), while Prometheus v2.51 scrapes 20 application and Linux cgroup v2 resource metrics from both Python services into a 15-panel Grafana 10.4 SLA dashboard.
+To deploy the fused A6 model in an operational surveillance environment, we engineered AEGIS-CCTV Edge VMS as a modular six-container microservice stack. An Nginx 1.27 reverse proxy terminates HTTP, MJPEG streams, and binary WebSocket (\texttt{/ws/webcam}) connections on port 8080. A slim no-PyTorch FastAPI API Gateway serves operator REST endpoints, role hierarchies, CSV exports, and persistence while isolating GPU worker faults via a three-state Circuit Breaker (\texttt{CLOSED}, \texttt{OPEN}, \texttt{HALF\_OPEN}) with a single-probe lock that prevents thundering-herd retries. The dedicated GPU Inference container (PyTorch 2.0, CUDA 11.8) runs fused Rep-YOLO11s A6, tracking, non-biometric re-identification, compliance state machines, and asynchronous JPEG encoding on isolated worker threads. Operational records persist in PostgreSQL 16 across four SQLAlchemy ORM tables (\texttt{incidents}, \texttt{operator\_feedback}, \texttt{role\_policies}, and \texttt{personnel\_sessions}), while Prometheus v2.51 scrapes 20 application and Linux cgroup v2 resource metrics from both Python services into a 15-panel Grafana 10.4 SLA dashboard. The web operator console displays live five-class detections, role registry tables, and single-worker Solo Focus trajectory locks (Fig.~\ref{fig:ui_overview}).
 
 \begin{figure}[htbp]
 \centering
@@ -246,14 +246,14 @@ Proposed A6 (YOLOv8s) & YOLOv8s & 12,177,727 & \textbf{92.56} & \textbf{90.32} &
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.93\textwidth]{figures/fig_v2_baselines_vs_a6_comparison.png}
+\includegraphics[width=0.93\textwidth]{figures/fig_baselines_vs_a6_src.png}
 \caption{Unified GDUT-HWD five-class official test comparison (1,587 images) between reproduced baselines (B1, B2) and proposed A6 across accuracy, fused deployment parameters, and Tesla T4 FP32 latency.}
 \label{fig:baselines_cmp}
 \end{figure}
 
 Proposed A6 on YOLO11s achieves the highest test accuracy and macro balance (88.94\% mAP@50, 58.08\% mAP@50-95, 87.08\% native macro-F1), outperforming B1 by +4.09~pp in mAP@50 and +3.31~pp in mAP@50-95, and exceeding B2 by +1.43~pp in mAP@50 and +1.50~pp in mAP@50-95 (exact unrounded delta +1.497~pp). Relative to B2, A6 (YOLO11s) simultaneously cuts fused deployment parameters by 41.8\% (9,476,783 vs. 16,275,615) and lowers Tesla T4 FP32 latency by 32.1\% (15.207~ms vs. 22.396~ms).
 
-Direct inspection of training logs clarifies why both baselines lag under unified fine-tuning. In B1, compacting the YOLO11n neck from 24 to 20 layers creates a severe weight-transfer shock: only 26.22\% of Stage 1 YOLO11n tensors map onto the modified graph, pulling validation mAP@50 down from 90.94\% (Stage 1 YOLO11n) to 88.27\% despite 100 Stage 2 epochs with HardAug and holding test recall to 76.48\%. In B2, multi-branch DWR and ASPP blocks expand parameters by +46.1\% over stock YOLOv8s (16.28M vs. 11.14M) and push latency to 22.396~ms while still trailing A6 on both backbones.
+Direct inspection of training logs clarifies why both baselines lag under unified fine-tuning. In B1, compacting the YOLO11n neck from 24 to 20 layers creates a severe weight-transfer shock: only 26.22\% of Stage 1 YOLO11n parameters (1,783,391 / 6,802,005) map onto the modified graph, pulling validation mAP@50 down from 90.94\% (Stage 1 YOLO11n) to 88.27\% despite 100 Stage 2 epochs with HardAug and holding test recall to 76.48\%. In B2, multi-branch DWR and ASPP blocks expand parameters by +46.1\% over stock YOLOv8s (16.28M vs. 11.14M) and push latency to 22.396~ms while still trailing A6 on both backbones.
 
 \subsection{Dual-Backbone Configuration Study (A0--A6) and Per-Class Diagnostics}
 Table~\ref{tab:ablation_a0_a6} reports clean validation (316 images) and untouched official test (1,587 images) results across all seven configurations (A0--A6) on both YOLO11s and YOLOv8s.
@@ -291,7 +291,7 @@ An honest reading of Table~\ref{tab:ablation_a0_a6} also reveals a key internal 
 \label{fig:init_check}
 \end{figure}
 
-Table~\ref{tab:perclass_a6} details per-class test accuracy for A6. Yellow helmets achieve the highest score (92.66\% AP@50, 60.67\% AP@50-95 on YOLO11s) owing to strong luminance contrast, followed by \texttt{blue} (89.75\%), \texttt{white} (89.13\%), and \texttt{red} (88.58\%). Bare heads (\texttt{none}) record the lowest AP@50 (84.58\% on YOLO11s, 83.54\% on YOLOv8s) and lowest recall (77.28\% under strict local FP32 evaluation) despite having the most annotations (2,200 test boxes). Unlike bright rigid helmet shells, dark hair blends easily into shadowed scaffolding, rebar, and vegetation, producing 0.26 background false positives and 0.08 background false negatives in the normalized test confusion matrix (Fig.~\ref{fig:pr_cm}).
+Table~\ref{tab:perclass_a6} details per-class test accuracy for A6. Yellow helmets achieve the highest score (92.66\% AP@50, 60.67\% AP@50-95 on YOLO11s) owing to strong luminance contrast, followed by \texttt{blue} (89.75\%), \texttt{white} (89.13\%), and \texttt{red} (88.58\%). Bare heads (\texttt{none}) record the lowest AP@50 (84.58\% on YOLO11s, 83.54\% on YOLOv8s) and lowest recall (77.32\% on Kaggle T4 FP32) despite having the most annotations (2,200 test boxes). Unlike bright rigid helmet shells, dark hair blends easily into shadowed scaffolding, rebar, and vegetation, producing 0.24 background false positives for A6 (versus 0.26 for A1) and 0.08 background false negatives in the normalized test confusion matrix (Fig.~\ref{fig:pr_cm}).
 
 \begin{table}[htbp]
 \caption{Per-Class Official Test Performance (1,587 Images, 9,574 Boxes) of Proposed A6}
@@ -382,7 +382,7 @@ Critically, running precision parity across all 1,587 official test images uncov
 \midrule
 Precision Parity & Strict FP32 (\texttt{TF32=False}) & 89.63 & 59.58 & 90.18 / 84.23 & 13.19 & 0/30 & Strict IEEE-754 Ref \\
 (\texttt{conf=0.001}, & \textbf{TF32 FP32 (VMS Default)} & \textbf{89.63} & \textbf{59.58} & \textbf{90.17 / 84.25} & \textbf{10.67} & \textbf{0/30} & \textbf{-0.004 pp}, 1.24$\times$ faster \\
-\texttt{iou=0.70}) & Unguarded AMP (cuDNN 8.7) & 58.94 / 52.62 & 37.76 / 37.28 & -- & -- & 2/30 & Severe FP16 overflow \\
+\texttt{iou=0.70}) & Unguarded AMP (cuDNN 8.7) & 58.94 / 52.62 & 37.76 / 33.74 & -- & 23.62 / 9.09 & 2/30 & Severe FP16 overflow \\
  & Guarded AMP (\texttt{cudnn=False}) & 87.90 & 58.00 & 89.15 / 84.31 & 8.77 & 0/30 & -1.73 pp, 0/30 spikes \\
 \midrule
 \textbf{NMS Audit} & \textbf{Mode (\texttt{conf=0.25, iou=0.45})} & \textbf{Dup. Pairs} & \textbf{BG FPs} & \textbf{Micro-F1} & \textbf{none P / R} & \textbf{Color Conf.} & \textbf{Delta vs. Class-Wise} \\
@@ -413,7 +413,7 @@ We measured full operational throughput using a within-frame paired shared-detec
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{llrrrrrl}
 \toprule
-\textbf{Subsystem} & \textbf{Operating Tier / Streams} & \textbf{Mean (ms)} & \textbf{p95 (ms)} & \textbf{Agg. FPS} & \textbf{FPS/Stream} & \textbf{VRAM (MB)} & \textbf{25 FPS SLA} \\
+\textbf{Subsystem} & \textbf{Operating Tier / Streams} & \textbf{Mean (ms)} & \textbf{p95 (ms)} & \textbf{Agg. FPS} & \textbf{FPS/Stream} & \textbf{Peak VRAM (MB)} & \textbf{25 FPS SLA} \\
 \midrule
 Paired 1080p & Pure Detector (Strict FP32) & 16.10 & 17.07 & 62.1 & 62.1 & 106.1 & PASS \\
 End-to-End & Pure Detector (TF32 FP32) & 11.85 & 12.36 & 84.4 & 84.4 & 215.0 & PASS \\
@@ -422,8 +422,8 @@ Shared Det.) & TF32 + ByteTrack + 3-Strip Re-ID & 15.03 & 16.35 & 66.5 & 66.5 & 
  & \textbf{Full VMS + Two-Stage MobileNetV3} & \textbf{15.22} & \textbf{18.88} & \textbf{65.7} & \textbf{65.7} & \textbf{218.6} & \textbf{PASS (+0.19 ms)} \\
 \midrule
 Multi-Stream & $N = 1$ (AMP / Safe TF32) & 21.91 / 21.55 & 27.89 / 25.65 & 45.3 / 45.8 & 45.3 / 45.8 & 356 / 414 & \textbf{PASS / PASS} \\
-1080p Decode & $N = 2$ (AMP / Safe TF32) & 34.13 / 38.48 & 37.94 / 41.26 & 58.1 / 51.2 & 29.0 / 25.6 & 422 / 544 & \textbf{PASS / PASS} \\
-+ Overlay & $N = 4$ (AMP / Safe TF32) & 64.24 / 79.61 & 71.03 / 92.45 & 61.6 / 49.8 & 15.4 / 12.4 & 504 / 584 & Below 25 FPS \\
+1080p Decode & $N = 2$ (AMP / Safe TF32) & 34.13 / 38.48 & 37.94 / 41.26 & 58.1 / 51.2 & 29.0 / 25.6 & 486 / 544 & \textbf{PASS / PASS} \\
++ Overlay & $N = 4$ (AMP / Safe TF32) & 64.24 / 79.61 & 71.03 / 92.45 & 61.6 / 49.8 & 15.4 / 12.4 & 486 / 584 & Below 25 FPS \\
  & $N = 8$ (AMP) & 124.36 & 132.50 & 62.9 & 7.9 & 586 & Below 25 FPS \\
 \bottomrule
 \end{tabular}}
@@ -446,7 +446,7 @@ Audit (TF32, & Dense 1080p (\texttt{10810476}, 11 wrk) & 14.0 FPS & 118.8 & 11 /
 $K=8$ Debounce) & Dense 4K (\texttt{15100676}, \texttt{14842935}) & 9.6--12.0 FPS & 110.0--140.7 & 9--10 / 14--15 & 250.7 MB & PASS (4K decode) \\
  & Ultra-Dense 4K (\texttt{13921040}, 17 wrk) & 6.8 FPS & 187.4 & 17 / 37 & 250.7 MB & PASS (No ID blast) \\
 \midrule
-3,000-Frame Soak & \texttt{construction\_site\_1080p} (112.2 s) & 23.9--26.4 FPS & 31.2--68.6 & 1--2 / $\le 2$ prof. & \textbf{+0.00 MB $\Delta$} & PASS (0 leak) \\
+3,000-Frame Soak & \texttt{construction\_site\_1080p} (112.2 s) & 26.8 mean (23.0--39.8 win.) & 31.2--68.5 & 1--2 / $\le 2$ prof. & \textbf{+0.00 MB $\Delta$} & PASS (0 leak) \\
 I/O Fault Probes & Dead RTSP / Corrupt MP4 / Multi-Tab & -- & 1,515 ms fail-fast & Ref-counted WS & HTTP 400 & 3/3 PASS \\
 \midrule
 Load Test 4A & Single-Process ASGI ($C=10\to 100$) & 446.7--501.1 RPS & 30.6--199.3 & 1,400 reqs & \textbf{0.0\% err} & PASS \\

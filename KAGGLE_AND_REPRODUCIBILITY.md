@@ -3,7 +3,7 @@
 This guide documents all 16 public Kaggle notebooks, the raw dataset source, the deployed weight export procedure, and the local verification commands associated with the study:
 
 > **Structural Re-Parameterization, Spatial Coordinate Encoding, and Color-Preserving Five-Class Safety Helmet Detection for Real-Time Edge Surveillance**  
-> Repository: https://github.com/hannhu11/CAP-TRUONG
+> Repository: https://github.com/hannhu11/FiveClass-Helmet-Edge-VMS
 
 ---
 

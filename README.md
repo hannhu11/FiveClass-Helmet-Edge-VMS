@@ -3,8 +3,9 @@
 Official reproducibility repository for the FPT University Student Research Competition (SRC Fall 2026) paper:
 
 > **Structural Re-Parameterization, Spatial Coordinate Encoding, and Color-Preserving Five-Class Safety Helmet Detection for Real-Time Edge Surveillance**  
-> Nguyen Han Nhu, Nguyen Van Thanh, Tran Pham Tuan Dung, and Ha Anh Vu  
-> *FPT University, Ho Chi Minh City, Vietnam*
+> Han Nhu Nguyen, Van Thanh Nguyen, Pham Tuan Dung Tran, and Ha Anh Vu  
+> *Department of Artificial Intelligence, FPT University, Ho Chi Minh City, Vietnam*  
+> Repository: https://github.com/hannhu11/FiveClass-Helmet-Edge-VMS
 
 This repository archives the frozen five-class GDUT-HWD training and evaluation notebooks, raw experimental logs, edge profiling benchmarks, automated unit tests, and the deployable six-microservice **AEGIS-CCTV Edge VMS** stack.
 
@@ -40,7 +41,32 @@ Relative to the reproduced literature baselines under an identical Stage 1 warm-
 
 ---
 
-## 2. Repository Structure
+## 2. Public Kaggle Reproducibility Catalog (16 GDUT-HWD Notebooks)
+
+Archived copies of all 16 public `.ipynb` notebooks and their raw CSV/JSON artifacts are stored under `notebooks/gdut_official_kaggle/` and `notebooks/sandbox_backbone_comparison/` (full reproduction notes in [`KAGGLE_AND_REPRODUCIBILITY.md`](KAGGLE_AND_REPRODUCIBILITY.md)):
+
+| # | Stage / Experiment | Public Kaggle Notebook URL |
+|---:|---|---|
+| 1 | Data Preparation & SHA-256 Pixel Deduplication (`3,174 -> 3,168`) | https://www.kaggle.com/code/nvthanh2004/gdut-dataset-preparation |
+| 2 | Stage 1 Pretraining: Stock YOLOv8s | https://www.kaggle.com/code/nvthanh2004/gdut-structural-re-parameterize-yolo-architecture1 |
+| 3 | Stage 1 Pretraining: Stock YOLO11s | https://www.kaggle.com/code/nvthanh2004/gdut-structural-re-parameterize-yolo-architecture2 |
+| 4 | Stage 2 Reference Evaluation: A0 (Stage 1 Reference) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a0 |
+| 5 | Stage 2 Training: A1 (Color-Safe HardAug + Mixup) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a1 |
+| 6 | Stage 2 Training: A2 (+ CoordConv Stem) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a2 |
+| 7 | Stage 2 Training: A3 (+ Stride-2 RepConv: 7x YOLO11s / 7x YOLOv8s) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a3 |
+| 8 | Stage 2 Training: A4 (+ Focal-EIoU Loss) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a4 |
+| 9 | Stage 2 Training: A5 (+ BiFormerBlockLite at P5) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a5 |
+| 10 | Stage 2 Training: A6 (Full Integration: CoordConv + 6x RepConv + BiFormer + Focal-EIoU) | https://www.kaggle.com/code/nvthanh2004/gdut-stage2-ablation-setup-full-train-run-a6 |
+| 11 | Official Test Evaluation (All 14 Checkpoints, 1,587 Test Images) | https://www.kaggle.com/code/nvthanh2004/gdut-final-test-evaluation |
+| 12 | Stage 1 Pretraining: Stock YOLO11n (Warm-Start for Baseline B1) | https://www.kaggle.com/code/nvthanh2004/gdut-stage1-yolo11n-for-dcrcf |
+| 13 | Reproduced Baseline B2: YOLOv8s-DWR-ASPP-NWD | https://www.kaggle.com/code/nvthanh2004/gdut-baseline-yolov8-dwr-aspp-nwd-stage1-finetune |
+| 14 | Reproduced Baseline B1: YOLO11n-DCRCF | https://www.kaggle.com/code/nvthanh2004/gdut-baseline-yolo11-dcrcf-stage1-finetune |
+| 15 | Unified Protocol Comparator (B1 & B2 vs. Proposed A6) | https://www.kaggle.com/code/nvthanh2004/gdut-baseline-and-a6-stage1-protocol-comparison |
+| 16 | Six-Generation Stage 1 Stock Backbone Screening (`YOLOv8s` through `YOLO26s`) | https://www.kaggle.com/code/tundng111/sandbox-gdut-v2-stage1-latest-backbones |
+
+---
+
+## 3. Repository Structure
 
 ```text
 .
@@ -65,9 +91,9 @@ Relative to the reproduced literature baselines under an identical Stage 1 warm-
 
 ---
 
-## 3. Quick Start
+## 4. Quick Start
 
-### 3.1. Local Environment & Weightless Test Suite
+### 4.1. Local Environment & Weightless Test Suite
 
 ```bash
 python -m venv .venv
@@ -79,7 +105,7 @@ pip install -r requirements.txt
 CUDA_VISIBLE_DEVICES=-1 MODEL_PATH=ci_stub_missing.pt python -m pytest tests -q
 ```
 
-### 3.2. Running AEGIS-CCTV Edge VMS Locally
+### 4.2. Running AEGIS-CCTV Edge VMS Locally
 
 1. Copy `.env.example` to `.env` and set `MODEL_PATH` to the fused deploy weight file `rep_yolo11s_gdut_a6_deploy.pt` (see `KAGGLE_AND_REPRODUCIBILITY.md` for how to export directly from the public Kaggle Stage 2 Run A6 checkpoint).
 2. Start the dashboard:
@@ -90,7 +116,7 @@ python scripts/run_local_dashboard.py
 
 Open `http://localhost:8000` in a modern browser. The bundled sample clip `video_test/construction_site_workers_1080p.mp4` loads automatically; live USB webcam inference is available via the binary WebSocket `/ws/webcam` tab.
 
-### 3.3. Six-Container Enterprise Docker Stack
+### 4.3. Six-Container Enterprise Docker Stack
 
 ```bash
 docker compose -f docker-compose.enterprise.yml config -q
@@ -103,6 +129,6 @@ docker compose -f docker-compose.enterprise.yml up -d --build
 
 ---
 
-## 4. Citation & License
+## 5. Reproducibility & Artifacts
 
-Please consult `KAGGLE_AND_REPRODUCIBILITY.md` for all 16 public Kaggle notebook links, raw GDUT-HWD dataset references, and reproduction commands.
+All 16 public GDUT-HWD Kaggle notebook links are listed in Section 2 above; see [`KAGGLE_AND_REPRODUCIBILITY.md`](KAGGLE_AND_REPRODUCIBILITY.md) for raw GDUT-HWD dataset preparation, weight export commands, and Docker verification steps.
